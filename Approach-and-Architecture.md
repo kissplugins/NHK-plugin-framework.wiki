@@ -5,7 +5,7 @@
 ---
 
 ## Delivery Philosophy
-* **FSM-first & FSM-centric orchestrated loading of (3rd party) libraries to avoid race conditions and errors.
+* **FSM-first & FSM-centric** orchestrated loading of (3rd party) libraries to avoid race conditions and errors.
 * **Reasonable speed over premature perfection.** Favor a lean first implementation that proves value end‑to‑end.
 * **Slow = Fast, selectively.** Move slower on architectural boundaries and data integrity (these are expensive to change); move fast on reversible UI and configuration details.
 * **Design for recovery, not for never failing.** Assume partial failure, timeouts, and third‑party instability from day one.
