@@ -1,18 +1,113 @@
-# Phased Architecture & Delivery Guide for WordPress Plugins with External Data
+# A Guide to Principled WordPress Plugin Architecture & Phased Delivery
 
-> **Goal:** Deliver a fast-enough proof of concept quickly, without painting ourselves into a corner. Balance early results with long‑term stability, maintainability, and observability.
+This document combines high-level architectural principles with a practical framework and a concrete, phased delivery guide for building robust WordPress plugins. The goal is to balance early results with long‑term stability, maintainability, and observability.
 
 ---
+---
 
-## Delivery Philosophy
-* **FSM-first & FSM-centric** orchestrated readiness (but not loading) of (3rd party) libraries to avoid race conditions and errors.
-Yes, FSMs should orchestrate “are we ready yet?” decisions and what happens on success/failure/timeout.
-No, FSMs shouldn’t be the low-level script loader. Keep loading in a dedicated module (or WordPress enqueue system), and let the FSM control the user journey based on readiness signals.
-* **Reasonable speed over premature perfection.** Favor a lean first implementation that proves value end‑to‑end.
-* **Slow = Fast, selectively.** Move slower on architectural boundaries and data integrity (these are expensive to change); move fast on reversible UI and configuration details.
-* **Design for recovery, not for never failing.** Assume partial failure, timeouts, and third‑party instability from day one.
-* **Keep optionality.** Prefer interfaces, adapters, and feature flags over irreversible coupling.
+## Guiding Principles: Architecture Anti-Patterns to Avoid
 
+Before writing code, internalize these common pitfalls. They represent hard-won lessons in software architecture and serve as the "guardrails" for the plan that follows.
+
+🚫 **Don't Add Complex Solutions Before Proving Simple Ones Failed**
+* **Red flag:** "This will make it scalable/modern/future-proof."
+* **Reality check:** Did the simple version actually break under load, or are you solving imaginary problems?
+* **Better approach:** Start simple, measure actual pain points, then selectively add complexity only where proven necessary.
+
+🚫 **Don't Fight the Platform's Native Patterns**
+* **Red flag:** Building your own dependency loader when WordPress has `wp_enqueue_script`.
+* **Reality check:** The platform's patterns exist because they solved real problems; circumventing them recreates those problems.
+* **Better approach:** Master the platform's idioms first, extend them second, replace them only as a last resort.
+
+🚫 **Don't Adopt Technology Because It's "Modern"**
+* **Red flag:** "React/Vue/XState is what modern apps use."
+* **Reality check:** Modern doesn't mean appropriate; a static site doesn't need React.
+* **Better approach:** Choose technology based on actual requirements, not resume-driven development.
+
+🚫 **Don't Abstract Before You Have Multiple Concrete Cases**
+* **Red flag:** Building a "framework" when you have one use case.
+* **Reality check:** Premature abstraction creates wrong boundaries that are expensive to fix.
+* **Better approach:** Build three concrete implementations first, then extract common patterns.
+
+🚫 **Don't Solve Problems You Haven't Experienced Yet**
+* **Red flag:** "What if we need to handle 10,000 concurrent users?"
+* **Reality check:** You probably have 10 users; optimize for their experience now.
+* **Better approach:** Make it work, make it right, then (only if needed) make it fast.
+
+🚫 **Don't Create Deep Dependency Chains**
+* **Red flag:** A needs B needs C needs D needs E to show a list.
+* **Reality check:** Each link is a potential failure point.
+* **Better approach:** Minimize dependencies; each component should degrade gracefully.
+
+🚫 **Don't Mistake Complexity for Sophistication**
+* **Red flag:** "This architecture is sophisticated" when it takes 5 files to display "Hello World."
+* **Reality check:** Sophistication is solving hard problems simply, not making simple problems hard.
+* **Better approach:** The most sophisticated solution is often the simplest one that could possibly work.
+
+🚫 **Don't Build for Theoretical Flexibility**
+* **Red flag:** "We might need to swap out the database/framework/platform later."
+* **Reality check:** YAGNI (You Aren't Gonna Need It) - the cost of flexibility often exceeds its benefit.
+* **Better approach:** Build for today's known requirements, refactor when tomorrow's arrive.
+
+🚫 **Don't Ignore the Maintenance Burden**
+* **Red flag:** "Look at all these cool libraries we're using!"
+* **Reality check:** Every dependency needs updates, security patches, and compatibility checks.
+* **Better approach:** Every dependency should pay its way in value; regularly audit and remove unused ones.
+
+🚫 **Don't Assume Your Future Self is Smarter**
+* **Red flag:** "I'll figure out how this works later when I need to modify it."
+* **Reality check:** In six months, you'll have forgotten everything and curse your past self.
+* **Better approach:** If it's hard to understand now, simplify it now.
+
+---
+---
+
+## The Core Tension: Balancing "Future-Proof" with "Ship Now"
+
+While the principles above provide clear "don'ts," real-world decisions are rarely black and white. This is the central tension in engineering: the desire to build the perfect, infinitely scalable system with the latest tools often conflicts with the business need to deliver value to users *now*.
+
+The key is to stop thinking of "future-proof" as a single, upfront investment. Instead, treat it as **preserving the option to change later, at the lowest possible cost.** Here's a practical framework for making those trade-offs.
+
+### 1. Focus on Reversible vs. Irreversible Decisions
+
+This is the most important filter. Categorize every technical decision by how expensive it would be to undo.
+
+* **Easily Reversible (Low Cost):** Your JavaScript build tool (Vite vs. Webpack), a linting library, or a specific UI component library. These are great areas to try "cool" tech. If a new library offers a 10x productivity boost for your UI, the risk is low. If it fails, you can swap it back out in a sprint.
+* **Difficult to Reverse (High Cost):** Your core data schema, the choice to use (or not use) a framework like React, the public contract of your API, or fundamental architectural patterns. **Be extremely conservative here.** For these decisions, stick with simple, proven, and platform-native solutions. This is where premature "future-proofing" creates expensive, rigid systems.
+
+### 2. Use Pain-Driven Development
+
+Don't solve problems you don't have. Let real, measured pain points guide your adoption of complexity.
+
+* **Pragmatic:** "Our API calls are slow. Let's add a transient cache."
+* **Over-engineered:** "Let's build a Redis-backed, multi-level caching layer with circuit breakers before we've even shipped v1."
+
+### 3. Pave the Cow Paths
+
+Don't build a superhighway for a city that doesn't exist yet. Start with a simple dirt path (a basic feature). If you see users creating a "cow path" (using a feature in a specific, repeated way), that's your signal to pave it by building a more robust solution. This is iterative future-proofing based on real-world evidence, not speculation.
+
+### 4. Distinguish "Modern" from "Appropriate"
+
+Actively question *why* you're choosing a tool. Is it because it genuinely solves a problem better than the alternatives, or is it "Resume-Driven Development"?
+
+* **Appropriate:** "We need a declarative UI for our complex admin dashboard with many states. React is a good fit for this specific requirement."
+* **Inappropriate:** "All modern plugins use React, so we should use React for our simple settings page that's just five form fields."
+
+By using this framework, you can satisfy the desire to use modern tools on low-risk, reversible parts of the project while protecting the high-cost, irreversible core with pragmatic, simple solutions.
+
+---
+---
+
+## Phased Architecture & Delivery Guide
+
+> **Goal:** With the principles and framework in mind, deliver a fast-enough proof of concept quickly, without painting ourselves into a corner.
+
+### Delivery Philosophy
+
+* **Reasonable speed over premature perfection.** Favor a lean first implementation that proves value end‑to‑end. *(See: 🚫 Don't Add Complex Solutions Before Proving Simple Ones Failed).*
+* **Slow = Fast, selectively.** Move slower on architectural boundaries and data integrity (high-cost, irreversible decisions); move fast on reversible UI and configuration details.
+* **Design for recovery, not for never failing.** Assume partial failure, timeouts, and third‑party instability from day one. *(See: 🚫 Don't Solve Problems You Haven't Experienced Yet).*
+* **Keep optionality.** Prefer interfaces, adapters, and feature flags over irreversible coupling. This provides cheap flexibility without over-engineering. *(See: 🚫 Don't Build for Theoretical Flexibility).*
 
 ---
 
@@ -34,312 +129,72 @@ If any answer is "no", resolve it before writing code.
 
 **Rebuild if:**
 
-* [ ] Core data model is fundamentally wrong
-* [ ] > 60% of code needs changing
-* [ ] No test coverage exists
-* [ ] Security vulnerabilities are architectural
-* [ ] Original developer unavailable and code is undocumented
+* [ ] Core data model is fundamentally wrong (a high-cost, irreversible decision).
+* [ ] > 60% of code needs changing.
+* [ ] No test coverage exists.
+* [ ] Security vulnerabilities are architectural.
+* [ ] Original developer unavailable and code is undocumented. *(See: 🚫 Don't Assume Your Future Self is Smarter).*
 
 **Refactor if:**
 
-* [ ] Core features work but are brittle
-* [ ] < 40% of code needs changing
-* [ ] Some test coverage exists
-* [ ] Issues are implementation, not design
-* [ ] Team has domain knowledge
+* [ ] Core features work but are brittle.
+* [ ] < 40% of code needs changing.
+* [ ] Some test coverage exists.
+* [ ] Issues are implementation, not design.
+* [ ] Team has domain knowledge.
 
 ---
 
 ## Core Architectural Concepts: When, Why, and How
 
-This section details the foundational patterns and tools that enable the phased strategy outlined below. Understanding when and why to use them is key to building a maintainable plugin.
+This section details the foundational patterns and tools that enable the phased strategy.
 
 ### TypeScript
 
-* **Why use it?** TypeScript adds static typing to JavaScript. This catches common bugs before the code even runs, provides excellent autocompletion in your editor, and makes large codebases much easier to refactor and understand. It acts as living documentation for your data structures.
-* **When to use it?** Adopt it from **Phase 1** for any plugin with a non-trivial JavaScript front-end (e.g., an interactive settings page, a custom Gutenberg block, or a front-end widget). The larger the team or the longer the project's expected lifespan, the more valuable it becomes.
-* **How to use it?** You'll need a build step. Use a tool like `Vite`, `Webpack`, or `esbuild` to compile your `.ts` or `.tsx` files into standard `.js` files. You then enqueue the compiled JavaScript file in WordPress as you normally would.
-* **Plugin Examples:**
-    * **Complex Admin Interfaces:** Form builders (Gravity Forms), page builders (Elementor), or SEO plugins (Yoast SEO) with many interactive settings.
-    * **Gutenberg Blocks:** Any custom block with complex controls and attributes benefits immensely from typed props.
-    * **Data-Heavy Dashboards:** A reporting plugin that fetches data and displays it in charts and tables.
+* **Why use it?** It acts as living documentation for your data structures, catching bugs and making code easier to understand months later. *(See: 🚫 Don't Assume Your Future Self is Smarter).*
+* **When to use it?** Adopt it from **Phase 1** for any plugin with a non-trivial JavaScript front-end. The choice is based on the requirement of managing complex state, not just because it's modern. *(See: 🚫 Don't Adopt Technology Because It's 'Modern').*
 
 ### Finite State Machines (FSM)
 
-* **Why use it?** FSMs prevent impossible states. They make your code predictable by strictly defining what states an object or process can be in and the exact actions that cause a transition from one state to another. This drastically simplifies debugging complex, multi-step processes.
-* **When to use it?** Introduce FSMs in **Phase 2** when managing a process with a clear, finite number of states. It's perfect for anything more complex than a simple `true`/`false` boolean flag.
-* **How to use it?** In PHP, this can be as simple as a class with `private const` states and public methods for transitions that validate legality. In JavaScript, libraries like [XState](https://xstate.js.org/) provide powerful tools for creating, visualizing, and managing complex statecharts.
-* **Plugin Examples:**
-    * **E-commerce:** Managing an order's lifecycle (`pending` -> `processing` -> `shipped` -> `complete` / `refunded`).
-    * **Data Syncing:** An integration plugin that syncs data with a CRM (`idle` -> `syncing` -> `synced` / `error`).
-    * **Multi-Step Forms/Wizards:** A setup wizard where each step is a state, and you can only proceed if the current state is valid.
+* **Why use it?** FSMs make your code predictable and prevent impossible states. This is a form of true sophistication: making a complex process simple to reason about. *(See: 🚫 Don't Mistake Complexity for Sophistication).*
+* **When to use it?** Introduce FSMs in **Phase 2** when managing a process with a clear, finite number of states.
 
 ### Unidirectional Data Flow
 
-* **Why use it?** It creates a predictable and easily debuggable application. When data only flows in one direction (typically parent-to-child), you eliminate a whole class of bugs where state is changed unexpectedly from a distant part of the application. Your mental model of the app remains simple: **state flows down, events flow up**.
-* **When to use it?** This is a core principle for modern JavaScript UI development and should be used from **Phase 1** if you're building with tools like React or Vue.
-* **How to use it?** In a React/Vue component, the parent component holds the "source of truth" (`state`) and passes it down to child components as `props`. If a child component needs to change the state, it emits an event with the new data, which the parent listens for and uses to update its own state. The cycle then repeats.
-* **Plugin Examples:**
-    * **Modern Admin Pages:** A plugin dashboard built in React that displays various settings and stats. A change in one component (e.g., a date filter) reliably updates all other dependent components.
-    * **Interactive Gutenberg Blocks:** A block with a complex inspector panel where adjusting one setting needs to update the block preview and other settings in a predictable way.
+* **Why use it?** It creates a predictable and easily debuggable application by simplifying how state is managed.
+* **When to use it?** A core principle for modern JavaScript UI development. Use it from **Phase 1** if you're building with tools like React or Vue, as it aligns with the platform's patterns. *(See: 🚫 Don't Fight the Platform's Native Patterns).*
 
 ### Dependency Injection (DI) & Inversion of Control (IoC)
 
-* **Why use it?** DI makes your code modular, flexible, and **testable**. By "injecting" dependencies (like a database connection or an API client) from the outside, your classes are no longer responsible for creating them. This decouples your code, allowing you to easily swap implementations without changing the class that uses them.
-* **When to use it?** Start applying this principle in **Phase 1** and formalize it in **Phase 2**. It is essential for any plugin that interacts with external services, the database, or has distinct logical components.
-* **How to use it?** The most common method is **Constructor Injection**. Instead of creating a service inside your class with `new ApiClient()`, your class's constructor requires an `ApiClient` instance to be passed in. A central "service container" or factory can be responsible for creating and wiring these dependencies together.
-* **Plugin Examples:**
-    * **Payment Gateways:** An e-commerce plugin that needs to support Stripe, PayPal, and others. The main `PaymentProcessor` class receives a gateway implementation via its constructor, allowing you to switch gateways easily.
-    * **Caching Plugins:** A plugin that can use different caching backends (Redis, Memcached, Filesystem). The core logic is given a `CacheInterface` object and doesn't care about the specific implementation.
-    * **Any Testable Plugin:** If you want to unit-test a service that sends emails, you can inject a `MockMailer` instead of a real one to verify its behavior without actually sending emails.
+* **Why use it?** DI makes your code modular, flexible, and testable by decoupling components from their dependencies.
+* **When to use it?** Start in **Phase 1** and formalize in **Phase 2**. It helps you avoid tangled dependencies that are hard to manage. *(See: 🚫 Don't Create Deep Dependency Chains).*
 
 ---
 
 ## Phased Plan & Exit Criteria
 
-### Phase 0 — Emergency Stabilization (If Inheriting Broken Code)
-
-**Objective:** Stop the bleeding without major refactoring. Get to a state where you can work without firefighting.
-
-**Scope:**
-* Add aggressive timeouts (2-5s) to all external calls
-* Implement emergency circuit breaker on the most failing path
-* Add basic error logging with context (user, timestamp, action)
-* Create manual cache bypass for support ("Reset Data" button)
-* Document the most critical data flows
-
-**Team & Timeline:** 1 developer, 3-5 days
-
-**Cost Implications:** None (uses existing infrastructure)
-
-**Exit Criteria:**
-* Plugin stops taking down sites (no fatal errors in 24 hours)
-* Support can diagnose issues without code access
-* Error rate drops below critical threshold (< 5% of requests)
-* Basic monitoring dashboard exists
-
-**Rollback Strategy:** Full plugin deactivation is safe
-
-**Smell Test:** "Support tickets decreased by 50%"
-
-**Stakeholder Message:**
-> "We're stabilizing the plugin to stop critical failures. This won't add features but will prevent site outages. ETA: 1 week."
-
----
-
 ### Phase 1 — Proof of Concept (PoC): One‑Shot Core Feature
 
-**Objective:** Ship a single, happy‑path core feature that fetches external data and renders it in WP Admin without brittleness.
+**Objective:** Ship a single, happy‑path core feature that proves value. This phase is about resisting premature optimization.
 
-**Scope:**
-* Minimal vertical slice: Trigger → External fetch → Persist (transient) → Render admin view.
-* One data source adapter (the primary API) with hard timeouts and a single fallback (cached last‑known good).
-* Basic state markers (e.g., `PENDING` → `FETCHING` → `READY`/`ERROR`).
-* Simple admin UI with loading states
-
-**Team & Timeline:** 1-2 developers, 2-4 weeks
-
-**Cost Implications:** Basic hosting sufficient
-
-**Performance stance:**
-* "Reasonable" runtime: end‑to‑end action completes under a practical budget (e.g., a few seconds) with non‑blocking UI
-* Aggressive timeouts (e.g., 2–5s) and background retry via `wp_cron`
-* Cache first where possible; never block page renders on network I/O
-
-**Exit criteria:**
-* End‑to‑end demo works on a clean WP install
-* Page renders never perform synchronous external calls
-* Basic logs for external calls (duration + status) visible in a debug panel
-* Can demonstrate to stakeholders without apologies
-
-**Rollback Strategy:** Full plugin deactivation safe; no data migration required
-
-**Smell Test:** "Can demo without apologizing"
-
-**Stakeholder Message:**
-> "Core functionality is working. You can now [specific feature]. We're focusing on reliability before adding more features. Next update in 2 weeks."
-
----
+* **Scope:** Minimal vertical slice: Trigger → External fetch → Persist (transient) → Render admin view. This forces simplicity. *(See: 🚫 Don't Add Complex Solutions Before Proving Simple Ones Failed).*
+* **Performance stance:** Cache first where possible; never block page renders on network I/O. Focus on the user's immediate experience, not theoretical future loads. *(See: 🚫 Don't Solve Problems You Haven't Experienced Yet).*
 
 ### Phase 2 — Guardrails: Self‑Tests & Architecture Plan
 
-**Objective:** Add confidence without over‑engineering. Lock in interfaces that preserve optionality as complexity grows.
+**Objective:** Add confidence by formalizing patterns that worked in the PoC, preserving future options without over-engineering.
 
-**Scope:**
-* Introduce a light **state machine** (enums + transition rules) and event logging (append‑only) for traceability
-* Implement a **Repository + Circuit Breaker** adapter with one fallback source (cache/last‑known good), plus rate limiting
-* **Contract checks**: JSON schema or PHP interface validation at the boundary (toggleable in settings)
-* Add a **test harness**: unit tests for transforms, integration tests with WordPress loaded
-* Create WP-CLI commands for common operations
-
-**Team & Timeline:** 2-3 developers, 3-4 weeks
-
-**Cost Implications:** May benefit from CI/CD infrastructure
-
-**Performance stance:**
-* Define explicit **performance budgets** (e.g., max request timeouts, max payload size, transient TTLs)
-* Add timing metrics to logs and simple cache hit/miss counters
-* Establish baseline metrics for comparison
-
-**Exit criteria:**
-* CLI command to fetch, inspect state, clear cache, and replay last request
-* Toggleable runtime validation that can be safely disabled in production
-* Short **Architecture Note** (1–2 pages): boundaries, interfaces, and future knobs
-* Test coverage > 40% for critical paths
-* Can debug issues without original developer
-
-**Rollback Strategy:** Feature flags for new code paths; old code remains
-
-**Smell Test:** "Can debug without the original developer"
-
-**Stakeholder Message:**
-> "We've added safeguards to prevent future issues and tools for faster problem resolution. The plugin is now maintainable by any WordPress developer. Preparing for beta testing."
-
----
+* **Scope:** Implement a **Repository adapter**. This is a cheap abstraction that pays for itself, unlike abstracting the entire database. *(See: 🚫 Don't Abstract Before You Have Multiple Concrete Cases).*
+* **Exit criteria:** Short **Architecture Note** (1–2 pages) to document decisions so your future self can understand your reasoning. *(See: 🚫 Don't Assume Your Future Self is Smarter).*
 
 ### Phase 3 — Hardening & Beta
 
-**Objective:** Make it sturdy for broader usage while keeping velocity.
+**Objective:** Make it sturdy for broader usage based on feedback and observed pain points.
 
-**Scope:**
-* Expand state machine with snapshots and replay capability; add **transition hooks** for side effects
-* Health checks for all data sources; admin dashboard widget for source status
-* **Feature flags** and safe rollbacks for risky changes; implement **canary toggles**
-* Improve admin UX: progress indicators, async actions, user‑friendly error notices
-* Add user documentation and admin help texts
-
-**Team & Timeline:** 2-4 developers + QA, 4-6 weeks
-
-**Cost Implications:**
-* May require object cache (Redis/Memcached)
-* Staging environment recommended
-* Error tracking service beneficial
-
-**Performance stance:**
-* Introduce **request/response caching** strategy per endpoint
-* Warm critical caches post‑activation and on schedule
-* Optimize hot paths; profile slow operations
-* Target < 3s for 95% of operations
-
-**Exit criteria:**
-* Metrics show stable error rates under induced failures
-* Synthetic monitor exercises critical path daily
-* Documentation: recovery playbook and known limitations
-* Beta tested with 10+ real sites
-* Support documentation complete
-
-**Rollback Strategy:** Database migrations must be reversible; feature flags for all changes
-
-**Smell Test:** "Can handle Black Friday traffic"
-
-**Stakeholder Message:**
-> "Plugin is beta-ready and tested on real sites. Performance is optimized and we have monitoring in place. Ready for gradual production rollout."
-
----
+* **Performance stance:** Introduce **request/response caching** strategy per endpoint. This is a targeted optimization based on the now-proven need for the feature. *(See: 🚫 Don't Add Complex Solutions Before Proving Simple Ones Failed).*
 
 ### Phase 4 — Scale, Optimization & Extensibility
 
-**Objective:** Prepare for higher traffic, multiple data sources, and plugin extensibility.
+**Objective:** Prepare for higher traffic and extensibility, now that the core is proven and stable.
 
-**Scope:**
-* Multiple **data source adapters** with prioritized fallback chain
-* Pluggable **ResponseValidator** and **RateLimiter** strategies
-* Introduce **custom tables** only where profiling shows necessity
-* Observability pipeline: structured logs, correlation IDs
-* Public APIs and extension points
-* Internationalization (i18n) support
-
-**Team & Timeline:** 3-5 developers + DevOps, 6-8 weeks
-
-**Cost Implications:**
-* Requires robust hosting (object cache mandatory)
-* APM service recommended (New Relic, Datadog)
-* CDN for static assets
-* Log aggregation service
-
-**Performance stance:**
-* Establish **SLOs** (e.g., p95 fetch < 2s, cache hit rate > 80%)
-* Batch operations and pagination for bulk workflows
-* Implement read replicas support if needed
-* Target < 100ms for cached operations
-
-**Exit criteria:**
-* Load test results meeting SLOs
-* Extension points documented with examples
-* Stable public interfaces versioned
-* Multi-site compatible
-* WCAG 2.1 AA compliant admin interface
-
-**Rollback Strategy:** Blue-green deployment capability required; versioned APIs
-
-**Smell Test:** "Can be extended without core changes"
-
-**Stakeholder Message:**
-> "Enterprise-ready with full extensibility. Handles high traffic, supports custom integrations, and meets accessibility standards. Ready for marketplace/distribution."
-
----
-
-## Team Sizing & Budget Guide
-
-| Phase     | Team Size         | Duration  | Infrastructure Cost | External Services      |
-| :-------- | :---------------- | :-------- | :------------------ | :--------------------- |
-| **Phase 0** | 1 dev             | 3-5 days  | $0                  | None                   |
-| **Phase 1** | 1-2 devs          | 2-4 weeks | $0-50/mo            | None                   |
-| **Phase 2** | 2-3 devs          | 3-4 weeks | $50-100/mo          | CI/CD                  |
-| **Phase 3** | 2-4 devs + QA     | 4-6 weeks | $100-300/mo         | Object cache, staging  |
-| **Phase 4** | 3-5 devs + DevOps | 6-8 weeks | $300-1000/mo        | APM, CDN, logs         |
-
----
-
-## Stakeholder Communication Templates
-
-### Phase Transition Email Template
-
-```
-Subject: [Plugin Name] Development Update - Entering Phase [X]
-
-Status Summary:
-- Completed: [Previous phase accomplishments]
-- Starting: [Next phase goals]
-- Timeline: [Expected duration]
-- Impact: [What users will notice]
-
-Next Milestone: [Date]
-Questions? [Contact]
-```
-
-### Problem Escalation Template
-
-```
-Issue: [Brief description]
-Impact: [Who/what affected]
-Workaround: [Temporary solution]
-Fix ETA: [Timeline]
-Prevention: [How we'll prevent recurrence]
-```
-
----
-
-## Conclusion
-
-Start with emergency stabilization if needed, then build a vertical PoC slice that's fast enough and safe by default. Add guardrails (state machine, circuit breaker, contracts) to sustain velocity. Harden for beta with health checks and UX polish, then scale with caching, extensibility, and observability.
-
-**Remember:** Ship small, reversible steps. Invest deeply in boundaries and recovery. The goal is graceful degradation, not perfect availability.
-
-### Quick Wins Checklist (Implement in Phase 0/1)
-
-* [ ] Add 5-second timeout to all external requests
-* [ ] Implement basic circuit breaker for primary API
-* [ ] Add error logging with context
-* [ ] Create fallback to cached data
-* [ ] Add loading states to UI
-* [ ] Implement request deduplication
-* [ ] Add retry with exponential backoff
-
-### Resources and Further Reading
-
-* [WordPress Plugin Handbook](https://developer.wordpress.org/plugins/)
-* [Microservices.io - Circuit Breaker](https://microservices.io/patterns/reliability/circuit-breaker.html)
-* [Martin Fowler - Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)
-* [12 Factor App - Logs](https://12factor.net/logs)
-* [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/)
+* **Scope:** Implement multiple **data source adapters**. The abstraction is now justified because you have more than one concrete use case ("paving the cow paths"). *(See: 🚫 Don't Abstract Before You Have Multiple Concrete Cases).* Introduce **custom tables** *only where profiling shows necessity*.
